@@ -879,7 +879,14 @@ void CScriptEngine::init(export_func exporter, bool loadGlobalNamespace)
     ZoneScoped;
 
     reinit();
-    luabind::open(lua());
+
+if (!lua())
+{
+    Log("! ERROR : Lua VM is null after reinit(); aborting script engine initialization.");
+    return;
+}
+
+luabind::open(lua());
 
     // Workarounds to preserve backwards compatibility with game scripts
     {
