@@ -1,1 +1,94 @@
+name: Android APK Build
 
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android ARM64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build git curl unzip zip \
+            build-essential python3
+
+      - name: Prepare Android SDK
+        run: |
+          WS="$(dirname "$GITHUB_WORKSPACE")"
+          SDK="$WS/toolchain/sdk"
+          mkdir -p "$SDK/cmdline-tools"
+
+          curl -L \
+            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+            -o /tmp/android-tools.zip
+
+          mkdir -p /tmp/android-tools
+          unzip -q /tmp/android-tools.zip -d /tmp/android-tools
+          mkdir -p "$SDK/cmdline-tools/latest"
+          mv /tmp/android-tools/cmdline-tools/* \
+            "$SDK/cmdline-tools/latest/"
+
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+          mkdir -p "$WS/toolchain"
+          ln -sfn "$JAVA_HOME" "$WS/toolchain/jdk-21-ci"
+
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+      - name: Install SDK, NDK and CMake
+        run: |
+          WS="$(dirname "$GITHUB_WORKSPACE")"
+          SDK="$WS/toolchain/sdk"
+
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses
+
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "ndk;30.0.16248370" \
+            "cmake;3.31.6"
+
+      - name: Fetch dependencies
+        run: bash mobile/scripts/fetch-deps.sh
+
+      - name: Build dependencies
+        run: bash mobile/scripts/build-deps-android.sh arm64-v8a
+
+      - name: Build engine
+        run: bash mobile/scripts/build-engine-android.sh arm64-v8a
+
+      - name: Package APK
+        run: bash mobile/scripts/package-android.sh arm64-v8a
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stalker-android-arm64
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 7
