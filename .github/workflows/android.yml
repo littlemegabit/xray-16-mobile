@@ -81,6 +81,11 @@ jobs:
       - name: Build engine
         run: bash mobile/scripts/build-engine-android.sh arm64-v8a
 
+      - name: Prepare download directory
+        run: |
+          WS="$(dirname "$GITHUB_WORKSPACE")"
+          mkdir -p "$WS/dl" "$WS/toolchain"
+
       - name: Package APK
         run: bash mobile/scripts/package-android.sh arm64-v8a
 
